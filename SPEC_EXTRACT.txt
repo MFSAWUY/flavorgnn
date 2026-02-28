@@ -1,0 +1,575 @@
+﻿TECHNICAL SPECIFICATION
+Graph Neural Networks for
+Small-Molecule Flavor Prediction
+FlavorGNN System v1.0
+Version 1.0 | 2026
+Field
+Details
+Document Title
+GNN Flavor Prediction System — Technical Specification
+Version
+1.0
+Status
+Draft
+Owner
+ML Engineering Team
+Last Updated
+2026
+Classification
+Internal
+1. Overview & Objectives
+This document specifies the complete technical design for FlavorGNN — a system that applies Graph Neural Networks (GNNs) to predict the flavor profiles of small organic molecules from their molecular structure alone. The system ingests a molecular graph representation (atoms as nodes, bonds as edges), passes it through a trained GNN, and outputs a multi-label probability distribution across defined flavor categories.
+1.1 Problem Statement
+Traditional flavor characterization relies on expensive, time-consuming sensory panels and physical synthesis. This system enables in-silico flavor screening, dramatically accelerating flavor discovery and formulation research.
+1.2 Primary Goals
+Predict multi-label flavor profiles (sweet, bitter, sour, salty, umami, savory, floral, fruity, spicy, etc.) from SMILES or InChI molecular representations.
+Achieve AUROC ≥ 0.85 across all major flavor categories on held-out test data.
+Support inference throughput of ≥ 1,000 molecules/second on a single GPU.
+Expose predictions via a REST API with response latency ≤ 200 ms (p99).
+1.3 Non-Goals
+This system does not predict taste intensity or threshold concentrations.
+Prediction of macroscopic food texture or mouthfeel is out of scope.
+The system does not perform de novo molecular generation or optimization.
+2. Data Pipeline & Molecular Featurization
+2.1 Data Sources
+The training dataset is assembled from the following curated sources:
+Dataset
+Size (approx.)
+License
+Usage
+FlavorDB
+~25,000 molecule–flavor pairs
+CC BY 4.0
+Primary training/eval
+FooDB
+~28,000 food compounds
+CC BY 4.0
+Supplementary features
+GoodScents / TGSC
+~10,000 odor/flavor descriptors
+Commercial scrape
+Augmentation
+PubChem BioAssay
+Subset with taste annotations
+Public Domain
+Weak label mining
+In-house sensory panel
+~2,000 proprietary labels
+Proprietary
+Fine-tuning / eval
+2.2 Molecular Graph Construction
+Each molecule is parsed from SMILES notation using RDKit (v2024.03+). The molecular graph G = (V, E) is constructed as follows:
+2.2.1 Node Features (per atom)
+Feature
+Type
+Dim
+Description
+Atomic number
+One-hot
+44
+Top 43 elements + 'other'
+Degree
+One-hot
+11
+0–10 bonds
+Formal charge
+Integer
+1
+–4 to +4
+Num. hydrogens
+One-hot
+5
+0–4 implicit H
+Hybridization
+One-hot
+6
+SP, SP2, SP3, SP3D, SP3D2, other
+Aromaticity
+Binary
+1
+Is atom aromatic?
+Ring membership
+Binary
+1
+In ring?
+Chirality
+One-hot
+3
+R, S, unspecified
+Partial charge
+Float (normalized)
+1
+Gasteiger partial charge
+Van der Waals radius
+Float (normalized)
+1
+Atomic VdW radius
+Total node feature dimension: d_v = 73
+2.2.2 Edge Features (per bond)
+Feature
+Type
+Dim
+Description
+Bond type
+One-hot
+5
+Single, Double, Triple, Aromatic, other
+Conjugation
+Binary
+1
+Is bond conjugated?
+Ring membership
+Binary
+1
+Is bond in a ring?
+Stereo
+One-hot
+6
+STEREONONE, STEREOANY, STEREOZ/E, CIS/TRANS
+Bond length
+Float (normalized)
+1
+From MMFF94 geometry
+Total edge feature dimension: d_e = 14
+2.3 Global Molecular Descriptors
+In addition to the graph, a global feature vector is computed per molecule and concatenated at the readout stage:
+Molecular weight, logP (Crippen), TPSA, number of rotatable bonds
+Number of H-bond donors and acceptors
+Fraction of sp3 carbons (Fsp3)
+Morgan fingerprint (radius=2, 2048 bits) — used only as auxiliary input, not sole representation
+2.4 Data Preprocessing
+SMILES standardization via RDKit MolStandardize (salts stripped, canonical SMILES generated).
+Molecules with > 150 heavy atoms or < 3 heavy atoms are excluded.
+Duplicate molecules (by canonical SMILES) are deduplicated, retaining union of labels.
+Multi-label targets are binarized per flavor category. Minimum positive examples per category: 50.
+Dataset split: 80% train / 10% validation / 10% test — stratified by flavor label co-occurrence using iterative stratification.
+2.5 Data Augmentation
+SMILES enumeration: up to 5 non-canonical SMILES variants per molecule during training.
+Random atom/bond masking (10% dropout) as a self-supervised auxiliary task.
+3. GNN Model Architecture
+3.1 Architecture Overview
+The model follows a Message Passing Neural Network (MPNN) paradigm with the following high-level stages:
+Stage
+Module
+Output Dim
+1. Input projection
+Linear + LayerNorm
+d_model = 256
+2. Message passing
+N=6 layers of Directed MPNN (D-MPNN)
+d_model = 256
+3. Readout
+Attention-weighted sum + global descriptors concat
+d_model + d_global
+4. Classification head
+3-layer MLP + Sigmoid
+K flavor classes
+3.2 Message Passing Layer (D-MPNN)
+The model uses Directed MPNN (Chemprop-style) where messages are passed along directed edges. For each directed edge (u→v) at layer l:
+m(l)_{uv} = W_m · [h(l-1)_u || e_{uv}]
+M(l)_v = Σ_{u ∈ N(v)} m(l)_{uv}
+h(l)_v = ReLU(W_h · [h(0)_v || M(l)_v])
+where || denotes concatenation, h(0)_v is the initial node embedding from stage 1, and N(v) is the set of neighbors of v.
+3.3 Attention Readout
+Node embeddings are aggregated into a graph-level representation using a learned attention mechanism:
+α_v = softmax_v( W_a · h(L)_v + b_a )
+h_G = Σ_v α_v · h(L)_v
+The graph embedding h_G is then concatenated with the global molecular descriptor vector d_G and passed to the classification head.
+3.4 Classification Head
+The MLP classification head maps the combined representation to flavor probabilities:
+Layer 1: Linear(d_model + d_global → 512) → BatchNorm → ReLU → Dropout(0.3)
+Layer 2: Linear(512 → 256) → BatchNorm → ReLU → Dropout(0.3)
+Layer 3: Linear(256 → K) → Sigmoid
+K = number of flavor categories (configurable, default = 24).
+3.5 Model Hyperparameters
+Hyperparameter
+Default Value
+Tunable Range
+d_model
+256
+128 – 512
+Num. MPNN layers (N)
+6
+3 – 8
+Dropout rate
+0.30
+0.1 – 0.5
+Attention heads (readout)
+8
+4 – 16
+Batch size
+128
+32 – 512
+Learning rate
+1e-4
+1e-5 – 1e-3
+LR scheduler
+Cosine Annealing
+—
+Warm-up steps
+1,000
+500 – 5,000
+Weight decay
+1e-5
+1e-6 – 1e-4
+Max epochs
+100
+—
+Early stopping patience
+10 epochs
+—
+3.6 Pre-training (Optional)
+To leverage unlabeled molecular data, a self-supervised pre-training phase is supported:
+Task: Masked atom prediction (predict masked atom type from context).
+Dataset: up to 1M molecules from ZINC-250K or ChEMBL.
+Pre-training improves downstream AUROC by ~2–4% on low-data categories.
+4. Training & Evaluation Framework
+4.1 Loss Function
+Given the multi-label, class-imbalanced nature of the problem, the following composite loss is used:
+L_total = L_BCE_weighted + λ · L_aux
+L_BCE_weighted: Binary Cross-Entropy with per-class positive weights computed as (neg_count / pos_count)^0.5 to counter class imbalance.
+L_aux: Auxiliary masked atom prediction loss (coefficient λ = 0.1), active during pre-training and optionally during fine-tuning.
+Label smoothing of ε = 0.05 applied to positive labels to handle annotation noise.
+4.2 Evaluation Metrics
+Metric
+Scope
+Target Threshold
+AUROC (macro avg)
+All flavor classes
+≥ 0.85
+AUROC (per class)
+Each of K classes
+≥ 0.80
+Average Precision (macro)
+All flavor classes
+≥ 0.75
+F1 @ optimal threshold
+Macro average
+≥ 0.72
+Exact match ratio
+All labels correct
+≥ 0.45
+Hamming loss
+Fraction wrong labels
+≤ 0.08
+4.3 Training Infrastructure
+Resource
+Specification
+Primary GPU
+NVIDIA A100 80GB (or 4× A10G for distributed)
+Memory requirement
+≥ 40 GB GPU RAM for batch_size=128 with N=6 layers
+Estimated training time
+~8 hours on single A100 (100 epochs, full dataset)
+Framework
+PyTorch 2.x + PyTorch Geometric (PyG) 2.x
+Distributed training
+DDP (DistributedDataParallel) across GPUs on same node
+Mixed precision
+BF16 via torch.autocast (A100); FP16 for older GPUs
+Experiment tracking
+MLflow or Weights & Biases
+Checkpointing
+Every 5 epochs + best-val-AUROC checkpoint
+4.4 Hyperparameter Optimization
+Tool: Optuna with TPE sampler, 100 trials.
+Objective: Maximize macro AUROC on validation set.
+Pruner: Hyperband (aggressive early stopping of poor trials).
+Parallelism: 4 concurrent trials on 4× GPU node.
+4.5 Cross-Validation Protocol
+In addition to the fixed hold-out test set, 5-fold cross-validation is run on the train+val split to obtain unbiased variance estimates. Scaffold-based splitting (Bemis-Murcko) is used to prevent structural data leakage between folds.
+4.6 Interpretability
+GNNExplainer: Per-molecule subgraph attribution to identify flavor-relevant structural motifs.
+Attention weights: Stored per inference call for analysis.
+SHAP values: Computed on the global descriptor vector for global feature importance.
+5. Deployment & Inference API
+5.1 System Architecture
+The inference service is containerized and deployed as a stateless microservice:
+Component
+Technology
+Notes
+API Server
+FastAPI (Python 3.11+)
+Async request handling
+Model Serving
+TorchServe or Triton Inference Server
+Supports batching & GPU
+Containerization
+Docker + NVIDIA Container Toolkit
+CUDA 12.x base image
+Orchestration
+Kubernetes (K8s)
+Horizontal pod autoscaling
+Load Balancer
+NGINX / AWS ALB
+SSL termination
+Caching
+Redis (LRU, 10M molecules)
+Cache by canonical SMILES hash
+Monitoring
+Prometheus + Grafana
+Latency, throughput, error rate
+Logging
+Structured JSON → ELK stack
+Request tracing
+5.2 REST API Specification
+POST /v1/predict
+Field
+Type
+Required
+Description
+smiles
+string | string[]
+Yes (or inchi)
+SMILES string(s) of molecule(s)
+inchi
+string | string[]
+Yes (or smiles)
+InChI string(s) as alternative
+top_k
+integer
+No (default: 5)
+Return top K flavor predictions
+threshold
+float
+No (default: 0.5)
+Probability threshold for positive label
+include_attention
+boolean
+No (default: false)
+Return per-atom attention weights
+batch_size
+integer
+No (default: 64)
+Internal batching for large inputs
+Response Schema
+{ "predictions": [ { "smiles": "CCO", "flavors": [ {"label": "sweet", "probability": 0.87}, {"label": "fruity", "probability": 0.74} ], "attention_weights": [...] } ], "model_version": "1.0.3", "inference_ms": 42 }
+GET /v1/health
+Returns service health, model version, GPU availability, and cache hit rate.
+GET /v1/flavor-labels
+Returns the full list of supported flavor labels, their IDs, and training data statistics.
+5.3 Performance Requirements
+Metric
+Requirement
+Single-molecule latency (p50)
+≤ 50 ms
+Single-molecule latency (p99)
+≤ 200 ms
+Batch throughput (GPU)
+≥ 1,000 molecules/second
+Batch throughput (CPU fallback)
+≥ 50 molecules/second
+API availability SLA
+99.9% uptime
+Max request payload
+10,000 molecules per request
+Cache hit rate target
+≥ 60% (common compounds)
+5.4 Model Optimization for Inference
+TorchScript: Model traced and compiled to TorchScript for deployment.
+ONNX export: Available for non-PyTorch serving environments.
+Dynamic batching: Triton/TorchServe batch requests within a 5 ms window.
+Quantization: INT8 post-training quantization (PTQ) evaluated; used if AUROC degradation < 0.5%.
+5.5 Security & Compliance
+All API endpoints require JWT bearer token authentication.
+Input SMILES strings are validated and sanitized before RDKit parsing.
+Maximum SMILES string length: 2,000 characters.
+Rate limiting: 1,000 requests/minute per API key.
+All predictions are logged with anonymized request IDs for audit trails.
+6. Technology Stack Summary
+Layer
+Technology
+Version
+Language
+Python
+3.11+
+Deep learning
+PyTorch
+2.x
+GNN library
+PyTorch Geometric (PyG)
+2.x
+Cheminformatics
+RDKit
+2024.03+
+Molecular standardization
+RDKit MolStandardize
+—
+API framework
+FastAPI
+0.110+
+Model serving
+TorchServe / Triton
+Latest stable
+Experiment tracking
+MLflow / W&B
+Latest stable
+HPO
+Optuna
+3.x
+Containerization
+Docker + NVIDIA Container Toolkit
+CUDA 12.x
+Orchestration
+Kubernetes
+1.28+
+Caching
+Redis
+7.x
+Monitoring
+Prometheus + Grafana
+Latest stable
+CI/CD
+GitHub Actions
+—
+7. Risks & Mitigations
+Risk
+Severity
+Mitigation
+Limited labeled data for rare flavors
+High
+Self-supervised pre-training; label mining from literature; active learning loop
+Annotation noise in sensory panel data
+Medium
+Label smoothing; multiple annotator agreement threshold ≥ 3/5
+Molecular graph OOD generalization
+High
+Scaffold-split evaluation; domain adaptation layer; uncertainty estimation via MC Dropout
+Inference latency exceeds SLA at scale
+Medium
+Dynamic batching; horizontal scaling; INT8 quantization; Redis caching
+RDKit parsing failures on exotic SMILES
+Low
+Input validation pipeline with fallback error response; fuzz testing
+Data licensing conflicts
+Medium
+Legal review of all data sources; maintain source provenance metadata
+8. Development Milestones
+Phase
+Deliverable
+Duration
+Phase 1: Data
+Data pipeline, featurization, dataset assembly & splits
+3 weeks
+Phase 2: Baseline
+MPNN baseline model, training loop, eval harness
+3 weeks
+Phase 3: Architecture
+Full D-MPNN, attention readout, HPO run
+4 weeks
+Phase 4: Pre-training
+Self-supervised pre-training + fine-tuning
+3 weeks
+Phase 5: API
+FastAPI service, Docker, Redis cache, load testing
+3 weeks
+Phase 6: Production
+K8s deployment, monitoring, CI/CD, security audit
+3 weeks
+Phase 7: Validation
+External sensory panel validation, stakeholder review
+2 weeks
+Total estimated timeline: ~21 weeks (5 months) for a 2–3 engineer team.
+Appendix A: Supported Flavor Categories
+The following 24 flavor categories are supported in v1.0:
+ID
+Label
+Description
+Training Prevalence
+F01
+Sweet
+Sugar-like sweetness
+~28%
+F02
+Bitter
+Quinine-like bitterness
+~31%
+F03
+Sour
+Acidic/citric character
+~12%
+F04
+Salty
+NaCl-like saltiness
+~5%
+F05
+Umami
+Savory/glutamate character
+~8%
+F06
+Fruity
+Ester/fruit character
+~22%
+F07
+Floral
+Rose/jasmine notes
+~15%
+F08
+Spicy
+Capsaicin/piperine-like heat
+~9%
+F09
+Herbal
+Green/grassy/herbaceous
+~18%
+F10
+Fatty
+Lipid/rancid character
+~11%
+F11
+Smoky
+Phenolic/charred notes
+~7%
+F12
+Nutty
+Roasted/pyrazine-like
+~10%
+F13
+Caramel
+Maillard reaction products
+~9%
+F14
+Vanilla
+Vanillin character
+~8%
+F15
+Citrus
+Terpene/zesty character
+~16%
+F16
+Mint
+Menthol/cooling character
+~6%
+F17
+Woody
+Lignin/cedar character
+~8%
+F18
+Earthy
+Geosmin-like/musty
+~7%
+F19
+Sulfurous
+Thiol/allium character
+~9%
+F20
+Alcoholic
+Ethanol/fermented notes
+~6%
+F21
+Astringent
+Polyphenol-tannin character
+~13%
+F22
+Cooling
+Non-menthol cooling agents
+~4%
+F23
+Metallic
+Iron/blood-like character
+~3%
+F24
+Kokumi
+Continuity/mouthfulness
+~5%
+Document End — FlavorGNN Technical Specification v1.0

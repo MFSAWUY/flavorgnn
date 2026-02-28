@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "flavorgnn"
+version = "0.1.0"
+description = "Directed MPNN baseline for small-molecule flavor prediction."
+readme = "README.md"
+requires-python = ">=3.10"
+dependencies = [
+  "torch>=2.3",
+  "numpy>=1.26",
+  "pandas>=2.2",
+  "PyYAML>=6.0",
+  "scikit-learn>=1.5",
+  "iterative-stratification>=0.1.9",
+  "fastapi>=0.110",
+  "uvicorn>=0.30",
+  "pydantic>=2.7",
+]
+
+[tool.setuptools]
+packages = [
+  "flavorgnn",
+  "flavorgnn.data",
+  "flavorgnn.model",
+  "flavorgnn.training",
+  "flavorgnn.inference",
+  "flavorgnn.api",
+]
+

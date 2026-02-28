@@ -1,0 +1,16 @@
+molecule_id,smiles,labels
+MOL_0049,CCCCCCCC(=O)O,alcoholic;astringent;caramel;fatty;sour;sweet
+MOL_0006,CC(=O)CCCCC,caramel;sweet
+MOL_0102,CCOC(=O)CCCCCC,alcoholic;citrus;fatty;fruity;sweet;vanilla
+MOL_0131,OC(=O)CC,astringent;citrus;fruity;sweet
+MOL_0041,CCCCCC(=O)O,alcoholic;astringent;caramel;sour;sweet
+MOL_0110,COC(=O)c1ccccc1,citrus;floral;fruity;herbal;smoky;sweet;vanilla;woody
+MOL_0022,CC(C)OC(=O)C,citrus;fruity;sweet
+MOL_0019,CC(C)CO,alcoholic;mint;sweet
+MOL_0064,CCCCCCCCCN,bitter;fatty;spicy
+MOL_0047,CCCCCCCC,fatty;fruity
+MOL_0113,COc1ccccc1O,alcoholic;floral;herbal;kokumi;smoky;sweet;vanilla;woody
+MOL_0014,CC(=O)[O-].[Na+],astringent;bitter;caramel;salty;sour;sweet
+MOL_0036,CCCCC#N,bitter;cooling;sulfurous
+MOL_0097,CCOC(=O)C=C,alcoholic;citrus;fruity;sour;sweet;vanilla
+MOL_0136,c1ccccc1,herbal;woody

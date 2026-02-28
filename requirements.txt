@@ -1,0 +1,11 @@
+# Install these on top of your existing PyTorch environment.
+numpy>=1.26
+pandas>=2.2
+PyYAML>=6.0
+scikit-learn>=1.5
+iterative-stratification>=0.1.9
+fastapi>=0.110
+uvicorn>=0.30
+pydantic>=2.7
+pytest>=8.2
+

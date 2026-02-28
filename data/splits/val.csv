@@ -1,0 +1,15 @@
+molecule_id,smiles,labels
+MOL_0016,CC(C)C(O)C,mint;smoky;sweet
+MOL_0044,CCCCCCC#N,bitter;cooling
+MOL_0112,COc1ccccc1,floral;herbal;smoky;sweet;woody
+MOL_0132,[K+].[Cl-],metallic;salty
+MOL_0099,CCOC(=O)CCC,alcoholic;citrus;fruity;sweet;vanilla
+MOL_0141,c1ccncc1,bitter;herbal;metallic;woody
+MOL_0067,CCCCCCCCCl,fatty;metallic
+MOL_0034,CCCCBr,metallic
+MOL_0030,CCCBr,metallic
+MOL_0058,CCCCCCCCCCBr,fatty;metallic;woody
+MOL_0074,CCCCCCCS,earthy;sulfurous
+MOL_0035,CCCCC,earthy
+MOL_0077,CCCCCCO,alcoholic;sweet
+MOL_0054,CCCCCCCCCBr,fatty;metallic
