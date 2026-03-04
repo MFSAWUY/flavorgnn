@@ -15,8 +15,8 @@ def test_featurizer_dimensions() -> None:
     assert len(graph["global_features"]) == 16
 
 
-def test_dataset_and_collate(tmp_path) -> None:
-    csv_path = tmp_path / "tiny.csv"
+def test_dataset_and_collate(workspace_tmp_path) -> None:
+    csv_path = workspace_tmp_path / "tiny.csv"
     pd.DataFrame(
         [
             {"smiles": "CCO", "labels": "sweet;alcoholic"},
@@ -33,4 +33,3 @@ def test_dataset_and_collate(tmp_path) -> None:
     assert batch["edge_attr"].ndim == 2
     assert batch["global_features"].shape[0] == 2
     assert batch["y"].shape[0] == 2
-

@@ -5,8 +5,8 @@ import pandas as pd
 from flavorgnn.data.split import create_splits
 
 
-def test_create_splits(tmp_path) -> None:
-    dataset = tmp_path / "demo.csv"
+def test_create_splits(workspace_tmp_path) -> None:
+    dataset = workspace_tmp_path / "demo.csv"
     pd.DataFrame(
         [
             {"smiles": "CCO", "labels": "sweet;alcoholic"},
@@ -22,9 +22,8 @@ def test_create_splits(tmp_path) -> None:
         ]
     ).to_csv(dataset, index=False)
 
-    out_dir = tmp_path / "splits"
+    out_dir = workspace_tmp_path / "splits"
     split_paths = create_splits(dataset, out_dir, random_seed=7)
     assert split_paths["train"].exists()
     assert split_paths["val"].exists()
     assert split_paths["test"].exists()
-

@@ -69,6 +69,12 @@ python scripts/evaluate.py --config configs/base.yaml --checkpoint artifacts/bes
 python scripts/predict.py --config configs/base.yaml --checkpoint artifacts/best_model.pt --smiles CCO CC(=O)O c1ccccc1O
 ```
 
+PowerShell example (quote SMILES containing parentheses):
+
+```powershell
+python scripts/predict.py --config configs/base.yaml --checkpoint artifacts/best_model.pt --smiles "CCO" "CC(=O)O" "c1ccccc1O"
+```
+
 Or use JSON input:
 
 ```bash
@@ -100,6 +106,12 @@ curl -X POST "http://127.0.0.1:8000/v1/predict" \
 pytest -q
 ```
 
+If `pytest` resolves to another Python environment, run:
+
+```bash
+python -m pytest -q
+```
+
 ## 8. Notes
 
 - RDKit is optional. If available, featurization uses RDKit automatically.
@@ -107,4 +119,3 @@ pytest -q
 - Demo dataset is synthetic and intended for functional validation.
 
 Detailed design doc: see [PROJECT_DESIGN.md](PROJECT_DESIGN.md).
-

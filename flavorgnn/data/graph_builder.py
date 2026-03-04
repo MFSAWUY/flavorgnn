@@ -278,12 +278,14 @@ def _global_features_from_fallback(parsed: ParsedSmiles) -> list[float]:
 
 def _featurize_with_rdkit(smiles: str, max_atomic_number: int) -> dict[str, Any] | None:
     try:
-        from rdkit import Chem
+        from rdkit import Chem, RDLogger
         from rdkit.Chem import AllChem, Crippen, Descriptors, Lipinski, rdMolDescriptors
     except Exception:
         return None
 
+    RDLogger.DisableLog("rdApp.error")
     mol = Chem.MolFromSmiles(smiles)
+    RDLogger.EnableLog("rdApp.error")
     if mol is None:
         return None
 
@@ -468,4 +470,3 @@ class SmilesGraphFeaturizer:
             "edge_attr": edge_attr,
             "global_features": global_features,
         }
-

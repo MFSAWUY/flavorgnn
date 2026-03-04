@@ -7,6 +7,7 @@ from typing import Any
 
 import torch
 
+from flavorgnn.checkpoint import load_checkpoint
 from flavorgnn.config import ProjectConfig, load_config
 from flavorgnn.constants import FLAVOR_LABELS
 from flavorgnn.data.dataset import collate_graph_batch
@@ -49,7 +50,7 @@ class FlavorPredictor:
 
         ckpt = Path(checkpoint_path or self.config.inference.checkpoint_path)
         if ckpt.exists():
-            payload = torch.load(ckpt, map_location=self.device)
+            payload = load_checkpoint(ckpt, map_location=self.device)
             state_dict = payload.get("model_state", payload)
             self.model.load_state_dict(state_dict, strict=False)
 

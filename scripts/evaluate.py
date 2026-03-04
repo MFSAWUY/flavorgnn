@@ -14,6 +14,7 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from flavorgnn.checkpoint import load_checkpoint
 from flavorgnn.config import load_config
 from flavorgnn.data import FlavorGraphDataset, SmilesGraphFeaturizer, collate_graph_batch
 from flavorgnn.model import FlavorDMPNN
@@ -57,7 +58,7 @@ def main() -> None:
     )
 
     device = torch.device("cuda" if torch.cuda.is_available() and cfg.device != "cpu" else "cpu")
-    payload = torch.load(checkpoint_path, map_location=device)
+    payload = load_checkpoint(checkpoint_path, map_location=device)
     model.load_state_dict(payload.get("model_state", payload), strict=False)
     model.to(device)
     model.eval()

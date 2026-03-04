@@ -2,6 +2,9 @@ __pycache__/
 *.py[cod]
 *.egg-info/
 .pytest_cache/
+.pytest_tmp/
+pytest_tmp_local/
+tests/_tmp/
 .mypy_cache/
 .ruff_cache/
 .venv/
@@ -14,4 +17,3 @@ wandb/
 mlruns/
 *.pt
 *.onnx
-

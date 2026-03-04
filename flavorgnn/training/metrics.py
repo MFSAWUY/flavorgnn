@@ -45,10 +45,15 @@ def compute_multilabel_metrics(
             continue
     macro_auroc = float(np.mean(per_class_auc)) if per_class_auc else 0.0
 
-    try:
-        macro_ap = float(average_precision_score(y_true, y_prob, average="macro"))
-    except ValueError:
-        macro_ap = 0.0
+    per_class_ap = []
+    for idx in range(y_true.shape[1]):
+        if int(y_true[:, idx].sum()) == 0:
+            continue
+        try:
+            per_class_ap.append(float(average_precision_score(y_true[:, idx], y_prob[:, idx])))
+        except ValueError:
+            continue
+    macro_ap = float(np.mean(per_class_ap)) if per_class_ap else 0.0
 
     best_threshold, best_macro_f1 = _best_macro_f1_threshold(y_true, y_prob)
     y_pred = (y_prob >= threshold).astype(np.int32)
@@ -65,4 +70,3 @@ def compute_multilabel_metrics(
         "exact_match_ratio": exact_match,
         "hamming_loss": hamming,
     }
-

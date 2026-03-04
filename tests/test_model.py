@@ -7,8 +7,8 @@ from flavorgnn.data.graph_builder import SmilesGraphFeaturizer
 from flavorgnn.model import FlavorDMPNN
 
 
-def test_model_forward(tmp_path) -> None:
-    csv_path = tmp_path / "tiny_model.csv"
+def test_model_forward(workspace_tmp_path) -> None:
+    csv_path = workspace_tmp_path / "tiny_model.csv"
     pd.DataFrame(
         [
             {"smiles": "CCO", "labels": "sweet;alcoholic"},
@@ -30,4 +30,3 @@ def test_model_forward(tmp_path) -> None:
     assert "logits" in out
     assert out["logits"].shape[0] == 3
     assert out["logits"].shape[1] == 24
-
